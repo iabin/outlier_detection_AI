@@ -1,0 +1,11 @@
+method_a,method_b,intersection,union,jaccard
+IQR_batch,KMeans_batch,2204,220304,0.010004357614932093
+IQR_batch,IsolationForest_batch,2204,220304,0.010004357614932093
+IQR_batch,KMeans_stream,1848,220311,0.0083881422171385
+IQR_batch,HST_stream,1895,220306,0.008601672219549172
+KMeans_batch,IsolationForest_batch,0,4408,0.0
+KMeans_batch,KMeans_stream,7,4052,0.0017275419545903258
+KMeans_batch,HST_stream,0,4101,0.0
+IsolationForest_batch,KMeans_stream,174,3885,0.044787644787644784
+IsolationForest_batch,HST_stream,82,4019,0.02040308534461309
+KMeans_stream,HST_stream,135,3617,0.037323748963229195

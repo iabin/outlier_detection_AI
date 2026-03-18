@@ -1,0 +1,197 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{hyperref}
+\usepackage{amsmath}
+\usepackage{array}
+
+\title{Practice 2 Report: Anomaly Detection in Sensor Data\\Offline vs Streaming Methods}
+\author{Alejandro Iabin Arteaga Hernandez \\ Universidad Carlos III de Madrid}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This report presents anomaly detection experiments for an industrial water pump scenario under two settings: offline (batch) and online (streaming). The implemented methods are IQR, K-Means, and Isolation Forest for offline analysis, and incremental K-Means plus Half-Space Trees (HST) for streaming analysis with River. Reported values in tables are taken as source of truth from generated result files in \texttt{results/}. Synthetic 2D figures in \texttt{images/} are used for visual interpretation of detector behavior.
+\end{abstract}
+
+\section{Introduction}
+The objective is to detect anomalous behavior in multivariate sensor time series and compare the behavior of non-incremental and incremental approaches. In practical maintenance settings, anomaly detection supports early fault response, reduces unplanned downtime, and improves maintenance planning. The core comparison in this report is between methods trained on the full dataset and methods updating from the data stream one sample at a time.
+
+\section{Dataset}
+Two datasets are used:
+\begin{itemize}
+    \item \textbf{Synthetic 2D dataset} (for visual inspection): 1000 points with known ground-truth outliers.
+    \item \textbf{Real sensor dataset} (\texttt{data/sensor.csv}):
+    \begin{itemize}
+        \item Rows: 220320
+        \item Columns: 55
+        \item Numeric columns: 53
+        \item Missing values: 344574
+    \end{itemize}
+\end{itemize}
+
+The sensor dataset is multivariate and large enough to evaluate both sensitivity and computational behavior of each method.
+
+\section{Methods}
+\subsection{Offline methods}
+\begin{itemize}
+    \item \textbf{IQR}: per-feature quartile bounds, row is flagged if any feature falls outside its interval.
+    \item \textbf{K-Means (batch)}: fit centroids on full data, compute distance to assigned centroid, flag top-tail distances.
+    \item \textbf{Isolation Forest (batch)}: tree-based isolation model, contamination controls expected anomaly proportion.
+\end{itemize}
+
+\subsection{Online methods (streaming)}
+\begin{itemize}
+    \item \textbf{K-Means (incremental)} with River: process one sample at a time, update centroids online, threshold based on online distance quantile.
+    \item \textbf{Half-Space Trees (HST)} with River: online isolation-inspired detector, score threshold from online score quantiles.
+\end{itemize}
+
+\section{Synthetic 2D Visual Results}
+The following figures are loaded from \texttt{images/} and help interpret what each detector marks as anomalous in a simple 2D setting.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.47\textwidth]{../images/synthetic_ground_truth.png}
+    \includegraphics[width=0.47\textwidth]{../images/synthetic_iqr.png}
+    \caption{Synthetic data: ground truth vs IQR detections.}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.47\textwidth]{../images/synthetic_k_means_batch.png}
+    \includegraphics[width=0.47\textwidth]{../images/synthetic_isolation_forest.png}
+    \caption{Synthetic data: K-Means (batch) vs Isolation Forest.}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.47\textwidth]{../images/synthetic_k_means_streaming.png}
+    \includegraphics[width=0.47\textwidth]{../images/synthetic_hst_streaming.png}
+    \caption{Synthetic data: streaming K-Means vs HST.}
+\end{figure}
+
+Observed counts on synthetic data from script output:
+\begin{itemize}
+    \item Ground truth outliers: 40
+    \item IQR: 0
+    \item K-Means batch: 40
+    \item Isolation Forest batch: 40
+    \item K-Means streaming: 36
+    \item HST streaming: 60
+\end{itemize}
+
+\section{Sensor Dataset Quantitative Results}
+\subsection{Main method outcomes}
+Table \ref{tab:methods} summarizes anomaly counts, anomaly rates, and runtime from \texttt{results/sensor\_methods\_results.csv}.
+
+\begin{table}[H]
+\centering
+\caption{Method results on \texttt{sensor.csv}.}
+\label{tab:methods}
+\begin{tabular}{lrrr}
+\toprule
+Method & Outliers & Rate (\%) & Time (s) \\
+\midrule
+IQR\_batch & 220304 & 99.9927 & 2.8754 \\
+KMeans\_batch & 2204 & 1.0004 & 24.1891 \\
+IsolationForest\_batch & 2204 & 1.0004 & 1.4192 \\
+KMeans\_stream & 1855 & 0.8420 & 35.8808 \\
+HST\_stream & 1897 & 0.8610 & 42.0558 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Additional score/distance statistics from the same source:
+\begin{itemize}
+    \item KMeans\_batch distance mean/std: 55176.3527 / 31698.7857 (q95=104676.3835, q99=109080.4970)
+    \item IsolationForest\_batch score mean/std: -0.1714 / 0.0639 (q95=-0.0388, q99=-0.0000)
+    \item KMeans\_stream distance mean/std: 60.6579 / 53.8787 (q95=119.4490, q99=222.1323)
+    \item HST\_stream score mean/std: 0.0917 / 0.0876 (q95=0.2403, q99=0.5048)
+\end{itemize}
+
+\subsection{Agreement between methods}
+Pairwise Jaccard overlap from \texttt{results/sensor\_pairwise\_jaccard.csv} is shown in Table \ref{tab:jaccard}.
+
+\begin{table}[H]
+\centering
+\caption{Pairwise agreement (Jaccard).}
+\label{tab:jaccard}
+\begin{tabular}{lll}
+\toprule
+Method A & Method B & Jaccard \\
+\midrule
+IQR\_batch & KMeans\_batch & 0.010004 \\
+IQR\_batch & IsolationForest\_batch & 0.010004 \\
+IQR\_batch & KMeans\_stream & 0.008388 \\
+IQR\_batch & HST\_stream & 0.008602 \\
+KMeans\_batch & IsolationForest\_batch & 0.000000 \\
+KMeans\_batch & KMeans\_stream & 0.001728 \\
+KMeans\_batch & HST\_stream & 0.000000 \\
+IsolationForest\_batch & KMeans\_stream & 0.044788 \\
+IsolationForest\_batch & HST\_stream & 0.020403 \\
+KMeans\_stream & HST\_stream & 0.037324 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Consensus analysis}
+From \texttt{results/sensor\_consensus\_counts.csv}:
+\begin{itemize}
+    \item Flagged by at least 1 method: 220311 (99.9959\%)
+    \item Flagged by at least 2 methods: 7762 (3.5231\%)
+    \item Flagged by at least 3 methods: 386 (0.1752\%)
+    \item Flagged by at least 4 methods: 5 (0.0023\%)
+    \item Flagged by all 5 methods: 0 (0.0000\%)
+\end{itemize}
+
+\section{Discussion}
+\subsection{Interpretation}
+\begin{itemize}
+    \item IQR is extremely sensitive in this high-dimensional setup when row-level OR logic is used (any feature out of bounds marks the row), producing nearly all rows as anomalous.
+    \item K-Means and Isolation Forest in batch mode output similar anomaly rates (~1\%) but detect largely different samples (Jaccard $\approx 0$).
+    \item Streaming methods (K-Means and HST) are slightly more conservative than the 1\% batch settings, with rates around 0.84\% to 0.86\%.
+    \item Low overlap between methods indicates different anomaly notions (distance tail vs isolation score vs online adaptation effects).
+\end{itemize}
+
+\subsection{Offline vs online}
+\begin{itemize}
+    \item Offline methods can leverage full history and are straightforward to compare with fixed thresholds.
+    \item Online methods adapt continuously and are more suitable for deployment in live monitoring.
+    \item Trade-off: streaming adaptation versus potential instability in early windows and sensitivity to quantile/warmup choices.
+\end{itemize}
+
+\subsection{Technical choices and limitations}
+\begin{itemize}
+    \item IQR limitations: univariate and non-contextual, weak for multivariate collective anomalies.
+    \item K-Means sensitivity to scale and threshold quantile choice.
+    \item HST requires meaningful feature limits (or scaling) for stable scoring.
+    \item Absence of class labels in real sensor data prevents supervised metrics; interpretation remains mainly comparative and qualitative.
+\end{itemize}
+
+\section{Conclusion}
+The experiments confirm that method choice strongly affects anomaly definition and detected sets. IQR serves as a simple baseline but is too aggressive under current row-level logic for this multivariate sensor dataset. Multivariate and streaming methods provide more realistic anomaly rates and better fit operational monitoring scenarios. For practical use, combining detectors (or requiring multi-method consensus) appears more robust than relying on a single algorithm.
+
+\section*{Reproducibility Notes}
+Source files used as truth:
+\begin{itemize}
+    \item \texttt{results/sensor\_methods\_results.csv}
+    \item \texttt{results/sensor\_pairwise\_jaccard.csv}
+    \item \texttt{results/sensor\_consensus\_counts.csv}
+\end{itemize}
+
+Figures used:
+\begin{itemize}
+    \item \texttt{images/synthetic\_ground\_truth.png}
+    \item \texttt{images/synthetic\_iqr.png}
+    \item \texttt{images/synthetic\_k\_means\_batch.png}
+    \item \texttt{images/synthetic\_isolation\_forest.png}
+    \item \texttt{images/synthetic\_k\_means\_streaming.png}
+    \item \texttt{images/synthetic\_hst\_streaming.png}
+\end{itemize}
+
+\end{document}
